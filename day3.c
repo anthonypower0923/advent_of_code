@@ -81,32 +81,6 @@ bool inbounds(cordinate c, int row_length, int col_length){
 }
 
 
-bool square_exists(int row_length, int col_length, char **grid, cordinate *top_left, cordinate *top_right){
-    int length = top_right->col - top_left->col;
-    cordinate bottom_left = {.row = top_left->row+length,top_left->col};
-    cordinate bottom_right = {.row = top_right->row+length,top_right->col};
-    if(inbounds(bottom_left,row_length,col_length) && inbounds(bottom_right,row_length,col_length)){
-        if(grid[bottom_left.row][bottom_left.col] == '#' && grid[bottom_right.row][bottom_right.col] == '#'){
-            return true;
-        }
-    }
-    return false;
-}
-
-void search_coords(int row_length,int col_length,char **grid,cordinate coords[col_length],int coord_counter){
-    for(int i=0;i<coord_counter;i++){
-        for(int j = i+1;j<coord_counter;j++){
-            int length = coords[j].col - coords[i].col;
-
-            if(square_exists(row_length,col_length,grid, &coords[i], &coords[j])){
-                square_count++;
-            }
-            // printf("Co-ord 1: (%d,%d) , Co-ord 2: (%d,%d). Length betwwen: %d \n",coords[i].row,coords[i].col,coords[j].row,coords[j].col,length);
-            // printf("Co-ord bottom left: (%d,%d) , Co-ord bottom right: (%d,%d) \n",coords[i].row+length,coords[i].col,coords[j].row+length,coords[j].col);
-        }
-    }
-}
-
 int compare_coordinates(const void *a, const void *b) {
     const cordinate *p1 = a;
     const cordinate *p2 = b;
