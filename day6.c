@@ -32,6 +32,20 @@ adjacency_node *create_adjacency_node(int node_index){
     return new_node;
 }
 
+int expected_degree(int row, int col, int num_rows, int num_cols) {
+    if ((row == 0 || row == num_rows - 1) &&
+        (col == 0 || col == num_cols - 1)) {
+        return 2;
+    }
+
+    if (row == 0 || row == num_rows - 1 ||
+        col == 0 || col == num_cols - 1) {
+        return 3;
+    }
+
+    return 4;
+}
+
 void print_grid(int num_rows, int num_cols, int grid[num_rows][num_cols]) {
     for (int i = 0; i < num_rows; i++) {
         for (int j = 0; j < num_cols; j++) {
@@ -45,7 +59,10 @@ void print_adjacency_node(int node_index,adjacency_node *n){
     if(n == NULL){
         return;
     }
-    printf("Node %d: ", node_index);
+    if (n->adjacency_count < 2 || n->adjacency_count > 4) {
+        printf("Invalid degree for node %d: %d\n", node_index, n->adjacency_count);
+        return;
+    }
 
     for (int i = 0; i < n->adjacency_count; i++) {
         printf("%d", n->list[i]);
@@ -55,6 +72,7 @@ void print_adjacency_node(int node_index,adjacency_node *n){
         }
     }
     printf("\n");
+
 }
 
 bool exists(int n,int list[4], int length){
@@ -124,25 +142,25 @@ adjacency_node *get_corner_node(){
     return NULL;
 }
 
-int find_common_non_visited(adjacency_node *a, adjacency_node *b) {
+int find_common_non_visited(adjacency_node *a, adjacency_node *b,int row,int col,int num_rows,int num_cols) {
     if (a == NULL && b == NULL) {
         return -1;
     }
+    int required_degree = expected_degree(row, col, num_rows, num_cols);
 
     if (a == NULL) {
         for (int i = 0; i < b->adjacency_count; i++) {
             int b_adj = b->list[i];
-            if (visited[b_adj] != 1) {
+            if (visited[b_adj] != 1 && adjacency_list[b_adj]->adjacency_count == required_degree){
                 return b_adj;
             }
         }
         return -1;
     }
-
     if (b == NULL) {
         for (int i = 0; i < a->adjacency_count; i++) {
             int a_adj = a->list[i];
-            if (visited[a_adj] != 1) {
+            if (visited[a_adj] != 1 && adjacency_list[a_adj]->adjacency_count == required_degree) {
                 return a_adj;
             }
         }
@@ -155,7 +173,12 @@ int find_common_non_visited(adjacency_node *a, adjacency_node *b) {
         for (int j = 0; j < b->adjacency_count; j++) {
             int b_adj = b->list[j];
 
-            if (a_adj == b_adj && visited[a_adj] != 1) {
+            // if (a_adj == b_adj) {
+            //     printf("Common neighbour: %d, visited: %d\n",
+            //            a_adj, visited[a_adj]);
+            // }
+
+            if (a_adj == b_adj && visited[a_adj] != 1 && adjacency_list[a_adj]->adjacency_count == required_degree) {
                 return a_adj;
             }
         }
@@ -189,6 +212,9 @@ void bfs(const int num_rows,const int num_cols,int grid[num_rows][num_cols]){
         }
         // printf("Pulled row: %d, col: %d\n",row,col);
         int pulled_node;
+        // if(pulled_node == -1){
+        //     printf("Row: %d , Col: %d\n",row,col);
+        //     }
         if(row == 0 && col == 0){
             // printf("This is starting corner\n");
             adjacency_node *a = get_corner_node();
@@ -208,13 +234,29 @@ void bfs(const int num_rows,const int num_cols,int grid[num_rows][num_cols]){
                 int v = grid[row-1][col];
                 b = adjacency_list[v];
             }
+
+            // Check adjacency lists when reconstruction fails
+            // if (pulled_node == 815 || pulled_node == 342) {
+            //     printf("Node %d placed at [%d][%d]\n",
+            //            pulled_node, row, col);
+            // }
             // printf("B: %d \n",(b!=NULL) ? b->node_val : -1);
             // Node that is common to both but not in visited
-            pulled_node = find_common_non_visited(a,b);
+            pulled_node = find_common_non_visited(a,b,row,col,num_rows,num_cols);
+            // if (row == 0) {
+            //     printf("Top row node %d has degree %d\n",
+            //            pulled_node,
+            //            adjacency_list[pulled_node]->adjacency_count);
+            // }
+        }
+        if (pulled_node == -1) {
+            printf("No node found at [%d][%d]\n", row, col);
+            return;
         }
         // printf("Pulled node: %d\n",pulled_node);
         grid[row][col] = pulled_node;
         visited[pulled_node] = 1;
+        // printf("Placed %d at [%d][%d]\n", pulled_node, row, col);
         // Add adjacent things to queue
         adjacency_node *adjacent = adjacency_list[pulled_node];
         // Add position to right
@@ -254,6 +296,15 @@ int main(void){
     }
     fclose(file);
 
+    // print_adjacency_node(1673, adjacency_list[1673]);
+    // printf("\n");
+    // print_adjacency_node(1585, adjacency_list[1585]);
+    // printf("\n");
+    // print_adjacency_node(342, adjacency_list[342]);
+    // printf("\n");
+    // print_adjacency_node(815, adjacency_list[815]);
+    // printf("\n");
+
     // printf("node count: %d\n",node_count);
     int num_rows = sqrt(node_count);
     int num_cols = sqrt(node_count);
@@ -263,8 +314,18 @@ int main(void){
             grid[i][j] = -1;
         }
     }
+    // printf("%d",adjacency_list[2026]->node_val);
     // const int num_rows,const int num_cols,int grid[num_rows][num_cols]
     bfs(num_rows,num_cols,grid);
     print_grid(num_rows,num_cols,grid);
+
+    int mid_row = num_rows / 2;
+    int mid_col = num_cols / 2;
+
+    int midpoint_node = grid[mid_row][mid_col];
+
+    printf("Midpoint position: [%d][%d]\n", mid_row, mid_col);
+    printf("Midpoint node: %d\n", midpoint_node);
+
     free_adjacency_list(adjacency_list);
 }
