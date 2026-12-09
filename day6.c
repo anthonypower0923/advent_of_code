@@ -9,6 +9,11 @@
 
 int node_count = 0;
 
+typedef struct grid_position{
+    int row;
+    int col;
+} grid_position;
+
 typedef struct adjacency_node{
     int list[4];
     int adjacency_count;
@@ -24,6 +29,7 @@ typedef struct queue{
 
 adjacency_node *adjacency_list[ADJACENCY_LIST_SIZE];
 int visited[ADJACENCY_LIST_SIZE] = {0}; // Zero means not visited , 1 means visited.
+grid_position positions[ADJACENCY_LIST_SIZE];
 
 adjacency_node *create_adjacency_node(int node_index){
     adjacency_node *new_node = malloc(sizeof(adjacency_node));
@@ -49,9 +55,12 @@ int expected_degree(int row, int col, int num_rows, int num_cols) {
 void print_grid(int num_rows, int num_cols, int grid[num_rows][num_cols]) {
     for (int i = 0; i < num_rows; i++) {
         for (int j = 0; j < num_cols; j++) {
-            printf("%3d ", grid[i][j]);
+            // printf("%3d ", grid[i][j]);
+            if(grid[i][j] == 1){
+                printf("Row: %d , Col: %d \n",i,j);
+            }
         }
-        printf("\n");
+        // printf("\n");
     }
 }
 
@@ -256,6 +265,8 @@ void bfs(const int num_rows,const int num_cols,int grid[num_rows][num_cols]){
         // printf("Pulled node: %d\n",pulled_node);
         grid[row][col] = pulled_node;
         visited[pulled_node] = 1;
+        grid_position pos = {.row = row, .col = col};
+        positions[pulled_node] = pos;
         // printf("Placed %d at [%d][%d]\n", pulled_node, row, col);
         // Add adjacent things to queue
         adjacency_node *adjacent = adjacency_list[pulled_node];
@@ -274,7 +285,6 @@ void bfs(const int num_rows,const int num_cols,int grid[num_rows][num_cols]){
             q.size++;
         }
     }
-
 }
 
 int main(void){
@@ -317,7 +327,8 @@ int main(void){
     // printf("%d",adjacency_list[2026]->node_val);
     // const int num_rows,const int num_cols,int grid[num_rows][num_cols]
     bfs(num_rows,num_cols,grid);
-    print_grid(num_rows,num_cols,grid);
+    // printf("Initial\n");
+    // print_grid(num_rows,num_cols,grid);
 
     int mid_row = num_rows / 2;
     int mid_col = num_cols / 2;
@@ -327,5 +338,20 @@ int main(void){
     printf("Midpoint position: [%d][%d]\n", mid_row, mid_col);
     printf("Midpoint node: %d\n", midpoint_node);
 
+    for(int i=1;i<4;i++){
+        grid_position pos = positions[i];
+        printf("Node: %d  Row: %d, Col: %d\n",i,pos.row,pos.col);
+        int x = pos.col;
+        int y = (num_rows - 1) - pos.row;
+        printf("Node: %d  X:%d, Y:%d\n",i,x,y);
+    }
+    grid_position pos = positions[2026];
+    int x = pos.col;
+    int y = (num_rows - 1) - pos.row;
+    // Difference between y and desired x value is 60 For node 1:(13+47)
+    int new_x = 60 - y;
+    // Difference between x and desired y value is 66 For node 1:(36+30)
+    int new_y = 66 - x;
+    printf("Node: %d  X:%d, Y:%d\n",2026,new_x,new_y);
     free_adjacency_list(adjacency_list);
 }
