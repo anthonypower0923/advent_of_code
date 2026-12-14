@@ -153,11 +153,4 @@ int main(void){
     }
     buffer[buffer_index] = '\0';
     printf("Password = %s\n", buffer + 1);
-    // while(n < 10){
-    //  solution(buffer,n,&buffer_index);
-    //  print_buffer(buffer,n,buffer_index);
-    //  n++;
-    // }
-
-    // generate_solution(1392,initial_seed,16);
 }
