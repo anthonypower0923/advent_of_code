@@ -8,6 +8,11 @@
 #define QUEUE_SIZE 30600
 #define ALL_LINKS 0b1111
 
+typedef enum visit_status{
+    NOT_VISITED = 0,
+    VISITED
+} visit_status;
+
 typedef enum direction{
     // Mask 0001
     TOP = 1 << 3, // 1000
@@ -28,6 +33,7 @@ typedef enum direction{
 typedef struct grid_position{
     int row;
     int col;
+    direction directional_link_to_caller; // Inverse direction of caller to callee
 } grid_position;
 
 typedef struct queue{
@@ -36,6 +42,12 @@ typedef struct queue{
     size_t tail;
     size_t size;
 } queue;
+
+typedef struct stack{
+    grid_position data[QUEUE_SIZE];
+    size_t top;
+    size_t size;
+} stack;
 
 void enqueue(queue *queue,grid_position position){
     if(queue->size == QUEUE_SIZE){
@@ -54,6 +66,25 @@ bool dequeue(queue *queue,grid_position *position){
     *position = queue->data[queue->head];
     queue->head = (queue->head+1) % QUEUE_SIZE;
     queue->size--;
+    return true;
+}
+
+void push(stack *stack,grid_position position){
+    if(stack->size == QUEUE_SIZE){
+        return;
+    }
+    stack->data[stack->top] = position;
+    stack->top++;
+    stack->size++;
+}
+
+bool pop(stack *stack,grid_position *position){
+    if(stack->size == 0){
+        return false;
+    }
+    stack->top--;
+    *position = stack->data[stack->top];
+    stack->size--;
     return true;
 }
 
@@ -203,19 +234,21 @@ uint8_t determine_pipe_connections(uint8_t fixed_links,
     return 0;
 }
 
-void solve_grid(char **grid,size_t row_length,size_t col_length){
+void create_pipe_chain(char **grid,size_t row_length,size_t col_length,uint8_t (*grid_position_links)[2]){
+    stack stack = {.top = 0, .size = 0};
+}
+
+void solve_grid(char **grid,size_t row_length,size_t col_length,uint8_t (*grid_position_links)[2]){
     queue queue = {.head = 0, .tail = 0, .size = 0};
-    uint8_t grid_position_links[row_length*col_length];
-    memset(grid_position_links,ALL_LINKS,sizeof(grid_position_links));
     grid_position top_left = {.row=0,.col=0};
     grid_position top_right = {.row=0,.col=col_length-1};
     grid_position bottom_left = {.row=row_length-1,.col=0};
     grid_position bottom_right = {.row=row_length-1,.col=col_length-1};
     // Setting corner links (Array index = row * max_cols + col)
-    grid_position_links[0] = RIGHT | BOTTOM;
-    grid_position_links[col_length - 1] = LEFT | BOTTOM;
-    grid_position_links[(row_length - 1) * col_length] = TOP | RIGHT;
-    grid_position_links[(row_length - 1) * col_length + col_length - 1] = LEFT | TOP;
+    grid_position_links[0][0] = RIGHT | BOTTOM;
+    grid_position_links[col_length - 1][0] = LEFT | BOTTOM;
+    grid_position_links[(row_length - 1) * col_length][0] = TOP | RIGHT;
+    grid_position_links[(row_length - 1) * col_length + col_length - 1][0] = LEFT | TOP;
 
     enqueue(&queue,top_left);
     enqueue(&queue,top_right);
@@ -228,52 +261,52 @@ void solve_grid(char **grid,size_t row_length,size_t col_length){
             if(grid[row][col] == '.'){
                 // Top perimeter row = 0
                 if(row == 0){
-                    grid_position_links[index] &= ~TOP;
+                    grid_position_links[index][0] &= ~TOP;
                 }
                 if(col == 0){
-                    grid_position_links[index] &= ~LEFT;
+                    grid_position_links[index][0] &= ~LEFT;
                 }
                 if(row == row_length-1){
-                    grid_position_links[index] &= ~BOTTOM;
+                    grid_position_links[index][0] &= ~BOTTOM;
                 }
                 if(col == col_length-1){
-                    grid_position_links[index] &= ~RIGHT;
+                    grid_position_links[index][0] &= ~RIGHT;
                 }
             } else {
                 grid_position pos = {.row= row, .col=col};
                 switch (grid[row][col]){
                     case '#':{
-                        grid_position_links[index] = PIPE_OBS;
+                        grid_position_links[index][0] = PIPE_OBS;
                         enqueue(&queue,pos);
                         break;
                     }
                     case '|':{
-                        grid_position_links[index] = PIPE_VERT;
+                        grid_position_links[index][0] = PIPE_VERT;
                         enqueue(&queue,pos);
                         break;
                     }
                     case '-':{
-                        grid_position_links[index] = PIPE_HORI;
+                        grid_position_links[index][0] = PIPE_HORI;
                         enqueue(&queue,pos);
                         break;
                     }
                     case 'F':{
-                        grid_position_links[index] = PIPE_F;
+                        grid_position_links[index][0] = PIPE_F;
                         enqueue(&queue,pos);
                         break;
                     }
                     case '7':{
-                        grid_position_links[index] = PIPE_7;
+                        grid_position_links[index][0] = PIPE_7;
                         enqueue(&queue,pos);
                         break;
                     }
                     case 'L':{
-                        grid_position_links[index] = PIPE_L;
+                        grid_position_links[index][0] = PIPE_L;
                         enqueue(&queue,pos);
                         break;
                     }
                     case 'J':{
-                        grid_position_links[index] = PIPE_J;
+                        grid_position_links[index][0] = PIPE_J;
                         enqueue(&queue,pos);
                         break;
                     }
@@ -304,7 +337,7 @@ void solve_grid(char **grid,size_t row_length,size_t col_length){
                 if(grid[cell_above.row][cell_above.col] == '.'){
                     damaged_links |= TOP;
                 }
-                else if(grid_position_links[above_index] & BOTTOM){
+                else if(grid_position_links[above_index][0] & BOTTOM){
                     fixed_links |= TOP;
                 }
             }
@@ -314,7 +347,7 @@ void solve_grid(char **grid,size_t row_length,size_t col_length){
                 if(grid[cell_below.row][cell_below.col] == '.'){
                     damaged_links |= BOTTOM;
                 }
-                else if(grid_position_links[below_index] & TOP){
+                else if(grid_position_links[below_index][0] & TOP){
                     fixed_links |= BOTTOM;
                 }
             }
@@ -324,7 +357,7 @@ void solve_grid(char **grid,size_t row_length,size_t col_length){
                 if(grid[cell_left.row][cell_left.col] == '.'){
                     damaged_links |= LEFT;
                 }
-                else if(grid_position_links[left_index] & RIGHT){
+                else if(grid_position_links[left_index][0] & RIGHT){
                     fixed_links |= LEFT;
                 }
             }
@@ -334,7 +367,7 @@ void solve_grid(char **grid,size_t row_length,size_t col_length){
                 if(grid[cell_right.row][cell_right.col] == '.'){
                     damaged_links |= RIGHT;
                 }
-                else if(grid_position_links[right_index] & LEFT){
+                else if(grid_position_links[right_index][0] & LEFT){
                     fixed_links |= RIGHT;
                 }
             }
@@ -345,32 +378,32 @@ void solve_grid(char **grid,size_t row_length,size_t col_length){
             switch(selected_links){
                 case PIPE_VERT:{
                     grid[row][col] = '|';
-                    grid_position_links[index] = PIPE_VERT;
+                    grid_position_links[index][0] = PIPE_VERT;
                     break;
                 }
                 case PIPE_HORI:{
                     grid[row][col] = '-';
-                    grid_position_links[index] = PIPE_HORI;
+                    grid_position_links[index][0] = PIPE_HORI;
                     break;
                 }
                 case PIPE_F:{
                     grid[row][col] = 'F';
-                    grid_position_links[index] = PIPE_F;
+                    grid_position_links[index][0] = PIPE_F;
                     break;
                 }
                 case PIPE_7:{
                     grid[row][col] = '7';
-                    grid_position_links[index] = PIPE_7;
+                    grid_position_links[index][0] = PIPE_7;
                     break;
                 }
                 case PIPE_L:{
                     grid[row][col] = 'L';
-                    grid_position_links[index] = PIPE_L;
+                    grid_position_links[index][0] = PIPE_L;
                     break;
                 }
                 case PIPE_J:{
                     grid[row][col] = 'J';
-                    grid_position_links[index] = PIPE_J;
+                    grid_position_links[index][0] = PIPE_J;
                     break;
                 }
                 default:
@@ -450,18 +483,29 @@ void free_grid(char **grid, size_t row_length) {
     free(grid);
 }
 
+void initial_array_population(uint8_t (*grid_position_links)[2],size_t grid_size){
+    for(int i=0;i<grid_size;i++){
+        grid_position_links[i][0] = ALL_LINKS;
+        grid_position_links[i][1] = NOT_VISITED;
+    }
+}
+
 int main(void){
     size_t row_length;
     size_t col_length;
 
     char **grid = load_grid("day9_input.txt", &row_length, &col_length);
-    solve_grid(grid,row_length,col_length);
+    size_t grid_size = row_length * col_length;
+    uint8_t (*grid_position_links)[2] = malloc(grid_size * sizeof(uint8_t[2]));
+    initial_array_population(grid_position_links,grid_size);
+    solve_grid(grid,row_length,col_length,grid_position_links);
     // print_grid(grid,row_length,col_length);
     // write_grid_to_file(grid,row_length,col_length,"day9_output.txt");
     uint64_t cost = calculate_print_time(grid,row_length,col_length);
     printf("Total Cost: %llu\n",cost);
 
     free_grid(grid,row_length);
+    free(grid_position_links);
 
     return 0;
 }
