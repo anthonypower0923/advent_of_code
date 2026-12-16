@@ -143,6 +143,37 @@ char **load_grid(char *filename, size_t *rows, size_t *cols) {
     return grid;
 }
 
+char map_pipe_to_character(uint8_t pipe) {
+    switch (pipe) {
+        case PIPE_OBS:
+            return '#';
+
+        case PIPE_DAM:
+            return '.';
+
+        case PIPE_VERT:
+            return '|';
+
+        case PIPE_HORI:
+            return '-';
+
+        case PIPE_F:
+            return 'F';
+
+        case PIPE_7:
+            return '7';
+
+        case PIPE_L:
+            return 'L';
+
+        case PIPE_J:
+            return 'J';
+
+        default:
+            return '?'; // Invalid pipe
+    }
+}
+
 int map_pipe_to_print_time(char pipe){
     switch(pipe){
         case '|':
@@ -234,11 +265,244 @@ uint8_t determine_pipe_connections(uint8_t fixed_links,
     return 0;
 }
 
-void create_pipe_chain(char **grid,size_t row_length,size_t col_length,uint8_t (*grid_position_links)[2]){
-    stack stack = {.top = 0, .size = 0};
+void calculate_viable_pipes(int valid_directions,direction possible_directions[valid_directions],direction parent_direction, uint8_t pipes[],size_t *num_pipes){
+    for(int i=0;i<valid_directions;i++){
+        uint8_t potential = possible_directions[i] | parent_direction;
+        switch (potential) {
+            case PIPE_VERT:{
+                pipes[(*num_pipes)++] = PIPE_VERT;
+                break;
+            }
+            case PIPE_HORI:{
+                pipes[(*num_pipes)++] = PIPE_HORI;
+                break;
+            }
+            case PIPE_F:{
+                pipes[(*num_pipes)++] = PIPE_F;
+                break;
+            }
+            case PIPE_7:{
+                pipes[(*num_pipes)++] = PIPE_7;
+                break;
+            }
+            case PIPE_L:{
+                pipes[(*num_pipes)++] = PIPE_L;
+                break;
+            }
+            case PIPE_J:{
+                pipes[(*num_pipes)++] = PIPE_J;
+                break;
+            }
+            default:
+                break;
+        }
+    }
 }
 
-void solve_grid(char **grid,size_t row_length,size_t col_length,uint8_t (*grid_position_links)[2]){
+direction get_other_direction(uint8_t pipe, direction parent_direction) {
+    return pipe ^ parent_direction;
+}
+
+bool pipe_has_direction(uint8_t pipe,direction direction){
+    return (pipe & direction) != 0;
+}
+
+const char *direction_to_string(direction dir) {
+    switch (dir) {
+        case TOP: return "TOP";
+        case BOTTOM: return "BOTTOM";
+        case LEFT: return "LEFT";
+        case RIGHT: return "RIGHT";
+        default: return "UNKNOWN";
+    }
+}
+
+void print_current_position(grid_position pos, uint8_t links, visit_status status) {
+    printf("Position: [%d][%d]\n", pos.row, pos.col);
+    printf("Pipe: %c\n", map_pipe_to_character(links));
+    printf("Direction to caller: %s\n", direction_to_string(pos.directional_link_to_caller));
+    printf("Visit status: %s\n", status == VISITED ? "VISITED" : "NOT_VISITED");
+}
+
+void get_pipe_directions(uint8_t pipe, direction directions[2],int *count) {
+    if (pipe_has_direction(pipe, TOP)) {
+        directions[(*count)++] = TOP;
+    }
+
+    if (pipe_has_direction(pipe, BOTTOM)) {
+        directions[(*count)++] = BOTTOM;
+    }
+
+    if (pipe_has_direction(pipe, LEFT)) {
+        directions[(*count)++] = LEFT;
+    }
+
+    if (pipe_has_direction(pipe, RIGHT)) {
+        directions[(*count)++] = RIGHT;
+    }
+
+    return;
+}
+
+bool create_pipe_chain(char **grid,size_t row_length,size_t col_length,uint8_t (*grid_position_links)[2], size_t total_visitable_positions_count, grid_position pos, size_t visited_count){
+    bool is_start = (pos.row == 0 && pos.col == 0);
+    size_t index = pos.row * col_length + pos.col;
+    // print_current_position(pos,grid_position_links[index][0], grid_position_links[index][1]);
+    // Check if visited > If visited and starting position and all nodes are visited
+    if(grid_position_links[index][1] == VISITED){
+        if(is_start && (visited_count == total_visitable_positions_count)
+            && pipe_has_direction(grid_position_links[index][0],pos.directional_link_to_caller)){
+                printf("Found viable loop\n");
+                return true;
+    }
+        return false;
+    }
+    // Mark visited if not visited
+    grid_position_links[index][1] = VISITED;
+    // printf("Mark as visited\n");
+    visited_count++;
+    uint8_t viable_pipes[6];
+    size_t viable_pipes_count = 0;
+    // Does it already have pipe > Does it have pipe
+    if(grid[pos.row][pos.col] != '.' && grid[pos.row][pos.col] != '#'){
+        // printf("Assigned pipe\n");
+        uint8_t current_pipe = grid_position_links[index][0];
+        viable_pipes[viable_pipes_count] = current_pipe;
+        viable_pipes_count++;
+    } else {
+        // printf("No assigned pipe\n");
+        // If it doesn't have a pipe. Generate list of all possible pipes
+        int valid_directions = 0;
+        direction directions[4];
+        if(pos.directional_link_to_caller != TOP && inbounds(pos.row-1, pos.col,row_length,col_length)){
+            uint8_t pipe = grid_position_links[(pos.row-1) * col_length + pos.col][0];
+            if(pipe_has_direction(pipe,BOTTOM)){
+                directions[valid_directions] = TOP;
+                valid_directions++;
+            }
+        }
+        if(pos.directional_link_to_caller != BOTTOM && inbounds(pos.row+1, pos.col,row_length,col_length)){
+            uint8_t pipe = grid_position_links[(pos.row+1) * col_length + pos.col][0];
+            if(pipe_has_direction(pipe,TOP)){
+                directions[valid_directions] = BOTTOM;
+                valid_directions++;
+            }
+        }
+        if(pos.directional_link_to_caller != LEFT && inbounds(pos.row, pos.col-1,row_length,col_length)){
+            uint8_t pipe = grid_position_links[pos.row * col_length + (pos.col-1)][0];
+            if(pipe_has_direction(pipe,RIGHT)){
+                directions[valid_directions] = LEFT;
+                valid_directions++;
+            }
+        }
+        if(pos.directional_link_to_caller != RIGHT && inbounds(pos.row, pos.col+1,row_length,col_length)){
+            uint8_t pipe = grid_position_links[pos.row * col_length + (pos.col+1)][0];
+            if(pipe_has_direction(pipe,LEFT)){
+                directions[valid_directions] = RIGHT;
+                valid_directions++;
+            }
+        }
+        calculate_viable_pipes(valid_directions,directions,pos.directional_link_to_caller,viable_pipes,&viable_pipes_count);
+        // For each pipe get other direction and push grid pos in said direction to stack.
+    }
+    uint8_t original_pipe = grid_position_links[index][0];
+
+    char original_pipe_char = grid[pos.row][pos.col];
+
+    for(int i=0;i<viable_pipes_count;i++){
+        grid_position new_pos = pos;
+        uint8_t current_pipe = viable_pipes[i];
+        // printf("Trying current pipe: %c\n",map_pipe_to_character(current_pipe));
+        // Get other direction. Push the grid pos in that direction to stack
+        grid_position_links[index][0] = current_pipe;
+        grid[pos.row][pos.col] = map_pipe_to_character(current_pipe);
+        direction other_direction = get_other_direction(current_pipe,pos.directional_link_to_caller);
+        switch (other_direction){
+            case TOP:{
+                new_pos.row = pos.row-1;
+                new_pos.directional_link_to_caller=BOTTOM;
+                break;
+                }
+            case LEFT:{
+                new_pos.col=pos.col-1;
+                new_pos.directional_link_to_caller=RIGHT;
+                break;
+                }
+            case RIGHT:{
+                new_pos.col=pos.col+1;
+                new_pos.directional_link_to_caller=LEFT;
+                break;
+                }
+            case BOTTOM:{
+                new_pos.row = pos.row+1;
+                new_pos.directional_link_to_caller=TOP;
+                break;
+                }
+        }
+        // printf("Current position: [%d][%d]\n", pos.row, pos.col);
+        // printf("Next position: [%d][%d]\n", new_pos.row, new_pos.col);
+        // printf("Travel direction: %s\n", direction_to_string(other_direction));
+        // printf("Direction to caller: %s\n",
+                // direction_to_string(new_pos.directional_link_to_caller));
+        if(create_pipe_chain(grid,row_length,col_length,grid_position_links,total_visitable_positions_count,new_pos,visited_count)) {
+            return true;
+        }
+        // printf("Direction not viable. Reset and try again.\n");
+        grid[pos.row][pos.col] = original_pipe_char;
+        grid_position_links[index][0] = original_pipe;
+    }
+    // Mark as unvisited
+    grid_position_links[index][1] = NOT_VISITED;
+
+    return false;
+}
+
+bool start_pipe_chain(char **grid,size_t row_length,size_t col_length,uint8_t (*grid_position_links)[2],size_t total_visitable_positions_count) {
+    // Starting position is always F.
+    grid[0][0] = 'F';
+    grid_position_links[0][0] = PIPE_F;
+    grid_position_links[0][1] = VISITED;
+
+    // First try moving RIGHT from the starting position.
+    grid_position right_pos = {
+        .row = 0,
+        .col = 1,
+        .directional_link_to_caller = LEFT
+    };
+
+    if (create_pipe_chain(
+        grid, row_length, col_length,
+        grid_position_links,
+        total_visitable_positions_count,
+        right_pos, 1
+    )) {
+        return true;
+    }
+
+    // Reset the starting position before trying BOTTOM.
+    grid_position_links[0][1] = VISITED;
+
+    // Try moving BOTTOM from the starting position.
+    grid_position bottom_pos = {
+        .row = 1,
+        .col = 0,
+        .directional_link_to_caller = TOP
+    };
+
+    if (create_pipe_chain(
+        grid, row_length, col_length,
+        grid_position_links,
+        total_visitable_positions_count,
+        bottom_pos, 1
+    )) {
+        return true;
+    }
+
+    grid_position_links[0][1] = NOT_VISITED;
+    return false;
+}
+
+void solve_grid(char **grid,size_t row_length,size_t col_length,uint8_t (*grid_position_links)[2],size_t *total_visitable_positions_count){
     queue queue = {.head = 0, .tail = 0, .size = 0};
     grid_position top_left = {.row=0,.col=0};
     grid_position top_right = {.row=0,.col=col_length-1};
@@ -277,6 +541,7 @@ void solve_grid(char **grid,size_t row_length,size_t col_length,uint8_t (*grid_p
                 switch (grid[row][col]){
                     case '#':{
                         grid_position_links[index][0] = PIPE_OBS;
+                        (*total_visitable_positions_count)--;
                         enqueue(&queue,pos);
                         break;
                     }
@@ -497,8 +762,22 @@ int main(void){
     char **grid = load_grid("day9_input.txt", &row_length, &col_length);
     size_t grid_size = row_length * col_length;
     uint8_t (*grid_position_links)[2] = malloc(grid_size * sizeof(uint8_t[2]));
+    size_t total_visitable_positions_count = grid_size;
     initial_array_population(grid_position_links,grid_size);
-    solve_grid(grid,row_length,col_length,grid_position_links);
+    // direction arr[6] = {RIGHT,BOTTOM};
+    // direction parent_direction = TOP;
+    // uint8_t pipes[6];
+    // int pipes_count = 0;
+    // viable_pipes(2,arr, parent_direction,pipes,&pipes_count);
+    // for(int i=0;i<pipes_count;i++){
+    //     printf("%d\n",pipes[i]);
+    // }
+    grid_position pos = {.row=0,.col=0,.directional_link_to_caller=TOP};
+    size_t visited_count = 0;
+    solve_grid(grid,row_length,col_length,grid_position_links,&total_visitable_positions_count);
+    start_pipe_chain(grid,row_length,col_length,grid_position_links,total_visitable_positions_count);
+    //create_pipe_chain(grid,row_length,col_length,grid_position_links,total_visitable_positions_count,pos,visited_count);
+
     // print_grid(grid,row_length,col_length);
     // write_grid_to_file(grid,row_length,col_length,"day9_output.txt");
     uint64_t cost = calculate_print_time(grid,row_length,col_length);
